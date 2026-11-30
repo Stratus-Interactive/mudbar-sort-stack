@@ -14,15 +14,16 @@
     "expo-router": "~55.0.18",
     "expo-status-bar": "~55.0.6",
     "expo-store-review": "~55.0.18",
+    "firebase": "^13.4.0",
     "posthog-react-native": "^4.81.2",
-    "react": "19.2.0",
+    "react": "19.3.1",
     "react-native": "0.83.10",
     "react-native-google-mobile-ads": "^15.8.3",
     "react-native-purchases": "^10.14.0",
     "react-native-view-shot": "4.0.3"
   },
   "devDependencies": {
-    "@types/react": "~19.2.10",
+    "@types/react": "~19.3.3",
     "typescript": "~5.9.2"
   },
   "scripts": {
@@ -31,6 +32,14 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "react",
+        "@types/react"
+      ]
+    }
   },
   "private": true
 }

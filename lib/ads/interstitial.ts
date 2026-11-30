@@ -1,9 +1,13 @@
 /**
  * Interstitial ad manager.
- * Rules (from monetization playbook — enforced exactly):
- * - Max 1 per 3 minutes (AD_LIMITS.interstitialMinIntervalMs)
+ * Rules (from monetization playbook + the Block Blast research):
  * - ONLY at natural breaks (level complete, run end) — never after a fail,
  *   never mid-action. Poor timing cuts D7 retention 10–25%.
+ * - Per-segment cooldown + per-session cap (policy.ts, tuned by Remote
+ *   Config): high 45s/12, standard 60s/8, low 120s/4. New users (first 7
+ *   days) get no interstitials at all.
+ * - eCPM floor: skip when the rolling 7-day average paid value per
+ *   interstitial impression is below the floor with enough samples.
  * - Every 5th slot is a house cross-promo ad instead (see crosspromo).
  * - Every 8th slot is a REWARDED cross-promo (higher value, less frequent).
  */
@@ -11,15 +15,20 @@ import {
   InterstitialAd,
   AdEventType,
 } from 'react-native-google-mobile-ads';
-import { AD_UNITS, AD_LIMITS } from './config';
+import { AD_UNITS } from './config';
 import { Analytics, track } from '../analytics';
 import { shouldShowHouseAd, getHouseAdGame } from '../crosspromo/houseAds';
 import { shouldShowRewardedCrossPromo } from '../crosspromo/RewardedCrossPromo';
+import { checkInterstitialAllowed } from './policy';
+import { getAdTuning } from './remoteConfig';
+import { getAdSegment } from './segments';
+import { attachPaidListener, getCachedAveragePaidValueUsd } from './revenue';
 
 let interstitialAd: InterstitialAd | null = null;
 let isLoaded = false;
 let lastShownAt = 0;
 let interstitialCounter = 0;
+let shownThisSession = 0;
 
 function createAd(): InterstitialAd {
   const ad = InterstitialAd.createForAdRequest(AD_UNITS.interstitial, {
@@ -36,8 +45,12 @@ function createAd(): InterstitialAd {
   ad.addAdEventListener(AdEventType.ERROR, () => {
     isLoaded = false;
   });
+  attachPaidListener(ad, 'interstitial', () => currentPlacement);
   return ad;
 }
+
+/** Placement of the ad currently showing (for paid-event attribution). */
+let currentPlacement: string | undefined;
 
 export function initInterstitialAds(): void {
   interstitialAd = createAd();
@@ -56,7 +69,19 @@ export function maybeShowInterstitial(
   placement: string,
 ): 'ad' | 'house' | 'rewarded_xpromo' | 'skipped' {
   const now = Date.now();
-  if (now - lastShownAt < AD_LIMITS.interstitialMinIntervalMs) {
+  const { average, samples } = getCachedAveragePaidValueUsd('interstitial');
+  const verdict = checkInterstitialAllowed(
+    getAdSegment(),
+    getAdTuning(),
+    {
+      lastShownAtMs: lastShownAt,
+      shownThisSession,
+      averagePaidValueUsd: average,
+      paidSamples: samples,
+    },
+    now,
+  );
+  if (!verdict.allowed) {
     return 'skipped';
   }
   interstitialCounter += 1;
@@ -71,12 +96,14 @@ export function maybeShowInterstitial(
   // misattribute the impression.
   if (shouldShowRewardedCrossPromo(interstitialCounter)) {
     lastShownAt = now;
+    shownThisSession += 1;
     return 'rewarded_xpromo';
   }
 
   // Every 5th slot → house cross-promo ad (zero cost, full control)
   if (shouldShowHouseAd(interstitialCounter)) {
     lastShownAt = now;
+    shownThisSession += 1;
     // Async — fire and forget; fall through to AdMob if no game configured
     void getHouseAdGame().then((game) => {
       if (game) {
@@ -90,6 +117,8 @@ export function maybeShowInterstitial(
     return 'skipped';
   }
   lastShownAt = now;
+  shownThisSession += 1;
+  currentPlacement = placement;
   interstitialAd.show().catch(() => {
     /* ad show failures are silent — never block gameplay */
   });

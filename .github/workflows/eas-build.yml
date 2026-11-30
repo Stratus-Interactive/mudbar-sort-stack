@@ -1,12 +1,14 @@
-# EAS Build CI - shared template for all MudBar Entertainment titles.
-#
-# Triggers a production iOS build on every push to main.
-# Evan's only manual steps per game:
-#   1. Add the EXPO_TOKEN repo secret (one robot token works for all games)
-#   2. Approve PRs - each merge ships a fresh TestFlight build
-#
-# NOTE: This workflow intentionally builds iOS only. Android can be added
-# by duplicating the eas-build step with --platform android.
+/**
+ * EAS Build CI — shared template for all MudBar Entertainment titles.
+ *
+ * Triggers a production iOS build on every push to main.
+ * Evan's only manual steps per game:
+ *   1. Add the EXPO_TOKEN repo secret (one robot token works for all games)
+ *   2. Approve PRs — each merge ships a fresh TestFlight build
+ *
+ * NOTE: This workflow intentionally builds iOS only. Android can be added
+ * by duplicating the eas-build step with --platform android.
+ */
 name: EAS Build
 
 on:
@@ -29,24 +31,17 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        # --legacy-peer-deps: expo-router's peer ranges conflict under plain
-        # npm ci (ERESOLVE). Same flag as the other MudBar game repos.
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Typecheck
         run: npx tsc --noEmit
 
       - name: EAS production build (iOS)
-        # Best-effort until 'eas init' + iOS credentials are set up (Evan's manual steps):
-        # a failed build warns but does not fail the run, so one missing setup step
-        # doesn't spam failure emails. Flip to strict once EAS is fully configured.
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "EXPO_TOKEN secret not set - skipping EAS build."
-          elif npx eas-cli@latest build --platform ios --profile production --non-interactive; then
-            echo "EAS build submitted."
-          else
-            echo "::warning::EAS build failed - likely missing 'eas init' project link or iOS credentials. Install and typecheck passed."
-          fi
+        if: secrets.EXPO_TOKEN != ''
+        run: npx eas-cli@latest build --platform ios --profile production --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Skip notice (no EXPO_TOKEN)
+        if: secrets.EXPO_TOKEN == ''
+        run: echo "EXPO_TOKEN secret not set — skipping EAS build. Add it in repo Settings > Secrets to enable auto-builds."

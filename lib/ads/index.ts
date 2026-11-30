@@ -1,34 +1,27 @@
 /**
  * Ads module entry point.
- * Initializes all ad formats. Respects "Remove Ads" purchase —
- * when the player owns it, no ads are shown at all.
+ * Initializes all ad formats via the controller. Respects "Remove Ads"
+ * purchase — when the player owns it, no ads are shown at all.
+ *
+ * Public API (game code only touches these):
+ * - initAds(): one-time init, called from app/_layout.tsx
+ * - canShowRewarded(placement?): placement-aware availability (revive
+ *   placements are capped at 1/session)
+ * - showRewarded(placement): resolves with the reward amount; rejects
+ *   if capped, not loaded, or closed before earning
+ * - maybeShowInterstitial(placement): 'ad' | 'house' | 'rewarded_xpromo' | 'skipped'
+ * - AdBanner: menu/shop banner component
+ * - getAdSegment() / getAdTuning(): current segment + tuning (debugging)
+ * - getExperimentVariant(id) / trackExperimentExposure(id): A/B testing
  */
-import { MobileAds } from 'react-native-google-mobile-ads';
-import { initRewardedAds, resetRewardedSessionCount } from './rewarded';
-import { initInterstitialAds } from './interstitial';
-import { hasRemoveAds } from '../iap';
-
-let initialized = false;
-
-export async function initAds(): Promise<void> {
-  if (initialized) return;
-  initialized = true;
-  try {
-    await MobileAds().initialize();
-  } catch (e) {
-    console.warn('[ads] MobileAds init failed', e);
-    return;
-  }
-  // Skip ad loading entirely for remove-ads owners
-  if (await hasRemoveAds()) {
-    console.log('[ads] Remove Ads owned — skipping ad init');
-    return;
-  }
-  initRewardedAds();
-  initInterstitialAds();
-  resetRewardedSessionCount();
-}
-
+export { initAds } from './adController';
 export { canShowRewarded, showRewarded } from './rewarded';
 export { maybeShowInterstitial } from './interstitial';
 export { AdBanner } from './Banner';
+export { getAdSegment } from './segments';
+export {
+  getAdTuning,
+  getExperimentVariant,
+  trackExperimentExposure,
+  initRemoteConfig,
+} from './remoteConfig';
