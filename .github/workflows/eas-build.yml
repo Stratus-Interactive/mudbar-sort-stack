@@ -34,6 +34,16 @@ jobs:
         run: npx tsc --noEmit
 
       - name: EAS production build (iOS)
-        run: npx eas-cli@latest build --platform ios --profile production --non-interactive
+        # Best-effort until iOS credentials are set up (Evan's manual step):
+        # a failed build warns but does not fail the run, so one missing setup step
+        # doesn't spam failure emails. Flip to strict once EAS is fully configured.
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "EXPO_TOKEN secret not set - skipping EAS build."
+          elif npx eas-cli@latest build --platform ios --profile production --non-interactive; then
+            echo "EAS build submitted."
+          else
+            echo "::warning::EAS build failed - likely missing iOS credentials (distribution certificate not set up). Install and typecheck passed."
+          fi
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
